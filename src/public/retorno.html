@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resultado del Pago — PlacetoPay</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 2.5rem auto; padding: 0 1rem; color: #1f2937; background: #f9fafb; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.5rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .badge { display: inline-block; padding: .35rem .75rem; border-radius: 999px; font-weight: 700; font-size: .9rem; }
+    .APPROVED { background: #dcfce7; color: #166534; }
+    .PENDING { background: #fef3c7; color: #92400e; }
+    .REJECTED { background: #fee2e2; color: #991b1b; }
+    .UNKNOWN { background: #e5e7eb; color: #374151; }
+    .box { background: #f3f4f6; padding: 1rem; border-radius: 8px; margin: 1rem 0; line-height: 1.55; }
+    .actions { display: flex; gap: .75rem; margin-top: 1.25rem; flex-wrap: wrap; }
+    button, a.btn { background: #2563eb; color: #fff; text-decoration: none; border: none; border-radius: 6px; padding: .6rem 1rem; font-weight: 600; cursor: pointer; display: inline-block; }
+    button.secondary { background: #4b5563; }
+    pre { background: #111827; color: #f9fafb; padding: 1rem; border-radius: 8px; overflow-x: auto; font-size: .82rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Estado de tu transacción</h1>
+    <div id="estadoBadge"><span class="badge UNKNOWN">Consultando...</span></div>
+
+    <div class="box" id="detalle">
+      Verificando información con la pasarela de pagos...
+    </div>
+
+    <div class="box" id="mensajeCliente"></div>
+
+    <div class="actions">
+      <button type="button" class="secondary" id="btnRefrescar">Actualizar estado</button>
+      <a href="/" class="btn">Volver a la tienda</a>
+    </div>
+
+    <h3>Respuesta técnica de consulta (<code>POST /api/session/{requestId}</code>)</h3>
+    <pre id="rawJson">{}</pre>
+  </div>
+
+  <script>
+    const CLIENT_MESSAGES = {
+      APPROVED: 'Tu pago fue aprobado exitosamente. Hemos confirmado tu orden y procederemos con el alistamiento y despacho de tus productos.',
+      PENDING: 'Tu pago se encuentra pendiente de confirmación por parte de la entidad financiera. Por favor no realices un nuevo pago todavía; puedes usar el botón "Actualizar estado" en unos minutos para verificar el resultado definitivo.',
+      REJECTED: 'Tu transacción fue rechazada o cancelada y no se realizó ningún cobro. Puedes verificar los datos de tu medio de pago o intentarlo nuevamente desde la tienda.',
+    };
+
+    async function consultar() {
+      const params = new URLSearchParams(window.location.search);
+      const refFromUrl = params.get('reference');
+      const saved = JSON.parse(localStorage.getItem('lastOrder') || '{}');
+
+      let reference = refFromUrl || saved.reference;
+      let requestId = saved.requestId;
+
+      if (!requestId && reference) {
+        const orderRes = await fetch(`/api/ordenes/${encodeURIComponent(reference)}`); if (orderRes.ok) { const orderData = await orderRes.json(); requestId = orderData.requestId; } }  if (!requestId) { document.getElementById('detalle').textContent = 'No se encontró un requestId asociado a esta sesión.'; return; }  const res = await fetch(`/api/session/${encodeURIComponent(requestId)}/consultar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      });
+      const data = await res.json();
+
+      const status = data.status || 'UNKNOWN';
+      const badgeClass = ['APPROVED', 'PENDING', 'REJECTED'].includes(status) ? status : 'UNKNOWN';
+
+      document.getElementById('estadoBadge').innerHTML = `<span class="badge ${badgeClass}">${status}</span>`;
+      document.getElementById('detalle').innerHTML = `
+        <strong>Referencia del pedido:</strong> ${data.reference || 'N/A'}<br />
+        <strong>Request ID (PlacetoPay):</strong> ${data.requestId}<br />
+        <strong>Mensaje de la pasarela:</strong> ${data.message || 'Sin mensaje'}
+      `;
+      document.getElementById('mensajeCliente').textContent =
+        CLIENT_MESSAGES[status] || 'Estamos validando el estado de tu transacción. Intenta actualizar en unos momentos.';
+      document.getElementById('rawJson').textContent = JSON.stringify(data.placetopay, null, 2);
+    }
+
+    document.getElementById('btnRefrescar').addEventListener('click', consultar);
+    consultar();
+  </script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tienda Demo — PlacetoPay WebCheckout</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; background: #f9fafb; }
+    h1, h2 { color: #111827; }
+    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.5rem; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .product { display: flex; justify-content: space-between; align-items: center; padding: .75rem 0; border-bottom: 1px solid #f3f4f6; }
+    .product:last-child { border-bottom: none; }
+    button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: .5rem .85rem; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #e5e7eb; color: #111827; padding: .25rem .6rem; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    input { width: 100%; box-sizing: border-box; padding: .55rem; margin: .35rem 0 .85rem; border: 1px solid #d1d5db; border-radius: 6px; }
+    .cart-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; font-size: .95rem; }
+    .total { font-size: 1.15rem; font-weight: 700; margin: 1rem 0; border-top: 1px solid #e5e7eb; padding-top: .75rem; }
+    .error { color: #b91c1c; background: #fee2e2; padding: .65rem; border-radius: 6px; margin-top: .75rem; display: none; }
+    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Tienda Tech — Integración PlacetoPay</h1>
+  <p>Selecciona productos, completa tus datos básicos y continúa al entorno de pruebas de WebCheckout.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Catálogo de productos</h2>
+      <div id="productos">Cargando catálogo...</div>
+    </div>
+
+    <div class="card">
+      <h2>Carrito y datos del pagador</h2>
+      <div id="carrito"><p>Tu carrito está vacío.</p></div>
+      <div class="total" id="total">Total: $0 COP</div>
+
+      <form id="checkoutForm">
+        <label>Nombre completo</label>
+        <input type="text" id="name" value="Juan" required />
+
+        <label>Apellido</label>
+        <input type="text" id="surname" value="Pérez" required />
+
+        <label>Correo electrónico</label>
+        <input type="email" id="email" value="juan.perez@ejemplo.com" required />
+
+        <label>Teléfono móvil</label>
+        <input type="tel" id="mobile" value="3001234567" required />
+
+        <button type="submit" id="btnPagar" disabled>Pagar con PlacetoPay</button>
+      </form>
+      <div class="error" id="errorBox"></div>
+    </div>
+  </div>
+
+  <script>
+    let products = [];
+    const cart = new Map();
+
+    const formatCOP = (val) =>
+      new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(val);
+
+    async function loadProducts() {
+      const res = await fetch('/api/productos');
+      products = await res.json();
+      const container = document.getElementById('productos');
+      container.innerHTML = products.map((p) => `
+        <div class="product">
+          <div>
+            <strong>${p.name}</strong><br />
+            <small>${formatCOP(p.price)}</small>
+          </div>
+          <button type="button" onclick="addToCart(${p.id})">Agregar</button>
+        </div>
+      `).join('');
+    }
+
+    function addToCart(id) {
+      cart.set(id, (cart.get(id) || 0) + 1);
+      renderCart();
+    }
+
+    function changeQty(id, delta) {
+      const next = (cart.get(id) || 0) + delta;
+      if (next <= 0) cart.delete(id);
+      else cart.set(id, next);
+      renderCart();
+    }
+
+    function renderCart() {
+      const cartEl = document.getElementById('carrito');
+      const totalEl = document.getElementById('total');
+      const btnPagar = document.getElementById('btnPagar');
+
+      if (cart.size === 0) {
+        cartEl.innerHTML = '<p>Tu carrito está vacío.</p>';
+        totalEl.textContent = 'Total: $0 COP';
+        btnPagar.disabled = true;
+        return;
+      }
+
+      let total = 0;
+      const rows = [];
+      for (const [id, qty] of cart.entries()) {
+        const p = products.find((item) => item.id === id);
+        if (!p) continue;
+        total += p.price * qty;
+        rows.push(`
+          <div class="cart-item">
+            <span>${p.name} (${qty})</span>
+            <div>
+              <button type="button" class="secondary" onclick="changeQty(${id}, -1)">-</button>
+              <button type="button" class="secondary" onclick="changeQty(${id}, 1)">+</button>
+            </div>
+          </div>
+        `);
+      }
+
+      cartEl.innerHTML = rows.join('');
+      totalEl.textContent = `Total: ${formatCOP(total)} COP`;
+      btnPagar.disabled = false;
+    }
+
+    document.getElementById('checkoutForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errorBox = document.getElementById('errorBox');
+      const btnPagar = document.getElementById('btnPagar');
+      errorBox.style.display = 'none';
+      btnPagar.disabled = true;
+      btnPagar.textContent = 'Creando sesión...';
+
+      const items = Array.from(cart.entries()).map(([id, quantity]) => ({ id, quantity }));
+      const buyer = {
+        name: document.getElementById('name').value.trim(),
+        surname: document.getElementById('surname').value.trim(),
+        email: document.getElementById('email').value.trim(),
+        mobile: document.getElementById('mobile').value.trim(),
+      };
+
+      try {
+        const res = await fetch('/api/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items, buyer }),
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.processUrl) {
+          throw new Error(data.error || 'No se pudo iniciar el pago');
+        }
+
+        localStorage.setItem('lastOrder', JSON.stringify({
+          reference: data.reference,
+          requestId: data.requestId,
+        }));
+
+        window.location.href = data.processUrl;
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.style.display = 'block';
+        btnPagar.disabled = false;
+        btnPagar.textContent = 'Pagar con PlacetoPay';
+      }
+    });
+
+    loadProducts();
+  </script>
+</body>
+</html>
