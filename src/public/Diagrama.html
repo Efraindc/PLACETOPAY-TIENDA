@@ -1,0 +1,332 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Diagrama de Flujo — PlacetoPay (WebCheckout y API Gateway)</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 2rem 1rem;
+            background-color: #161b22;
+            background-image: radial-gradient(#30363d 1px, transparent 1px);
+            background-size: 20px 20px;
+            color: #f0f6fc;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: clamp(1.5rem, 3vw, 2.2rem);
+        }
+
+        .header p {
+            margin: .35rem 0 0;
+            color: #8b949e;
+        }
+
+        a.btn {
+            background: #2563eb;
+            color: #fff;
+            text-decoration: none;
+            padding: .65rem 1rem;
+            border-radius: 6px;
+            font-weight: 600;
+        }
+
+        a.btn:hover {
+            background: #1d4ed8;
+        }
+
+        .tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .75rem;
+            margin-bottom: 1rem;
+        }
+
+        .tab-btn {
+            background: #21262d;
+            color: #c9d1d9;
+            border: 1px solid #30363d;
+            padding: .65rem 1.1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .tab-btn:hover {
+            background: #30363d;
+        }
+
+        .tab-btn.active {
+            background: #2563eb;
+            color: #fff;
+            border-color: #2563eb;
+        }
+
+        .diagram-card {
+            background: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 12px;
+            padding: 1.5rem;
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: visible;
+        }
+
+        .diagram-card .mermaid {
+            width: 100%;
+            min-width: 950px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .diagram-card svg {
+            display: block;
+            max-width: none !important;
+            height: auto;
+            overflow: visible;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 1rem .5rem;
+            }
+
+            .diagram-card {
+                padding: 1rem;
+            }
+
+            .header {
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <div>
+            <h1>Diagrama de Flujo de Pagos — PlacetoPay</h1>
+            <p>Interacción Usuario Final – Comercio – PlacetoPay</p>
+        </div>
+
+        <a href="/" class="btn">← Volver a la tienda</a>
+    </div>
+
+    <!-- PESTAÑAS -->
+    <div class="tabs">
+
+        <button
+            type="button"
+            class="tab-btn active"
+            onclick="showTab('wc', this)">
+            Flujo 1: WebCheckout
+        </button>
+
+        <button
+            type="button"
+            class="tab-btn"
+            onclick="showTab('gw', this)">
+            Flujo 2: API Gateway
+        </button>
+
+    </div>
+
+    <!-- FLUJO 1: WEBCHECKOUT -->
+    <div id="panel-wc" class="diagram-card">
+
+        <pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor Usuario as Usuario Final (Sitio)
+    participant Comercio as Comercio (Backend)
+    participant P2P as PlacetoPay WebCheckout
+
+    Note over Usuario,P2P: Inicio y creación de sesión
+    Usuario->>Comercio: Selecciona productos y confirma pago
+    Comercio->>P2P: POST /api/session (auth + payment + returnUrl)
+    P2P-->>Comercio: Retorna requestId y processUrl
+    Comercio-->>Usuario: Redirecciona usuario a processUrl
+    Usuario->>P2P: Completa datos y medio de pago en pasarela
+    P2P-->>Comercio: Redirecciona usuario a returnUrl
+
+    Note over Usuario,P2P: Consulta de estado
+    Comercio->>P2P: POST /api/session/{requestId} (auth)
+    P2P-->>Comercio: Retorna estado (APPROVED / PENDING / REJECTED)
+    Comercio-->>Usuario: Muestra resultado y detalle de la orden
+
+    Note over Usuario,P2P: Notificación asíncrona
+    P2P--)Comercio: Webhook POST a notificationUrl (con signature)
+        </pre>
+
+    </div>
+
+    <!-- FLUJO 2: API GATEWAY -->
+    <div id="panel-gw" class="diagram-card hidden">
+
+        <pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor Usuario as Usuario Final
+    participant Comercio as Comercio (Frontend/Backend)
+    participant P2P as PlacetoPay API Gateway
+
+    Note over Usuario,P2P: Captura propia y procesamiento directo
+    Usuario->>Comercio: Ingresa datos de tarjeta/pago en sitio del comercio
+    Comercio->>P2P: POST /rest/gateway/process (auth + payment + instrument)
+    P2P-->>Comercio: Respuesta síncrona (estado, internalReference, autorización)
+    Comercio-->>Usuario: Muestra comprobante directamente en su sitio
+
+    Note over Usuario,P2P: Confirmación asíncrona (si aplica)
+    P2P--)Comercio: Webhook POST a notificationUrl con cambio de estado
+        </pre>
+
+    </div>
+
+</div>
+
+<!-- CONFIGURACIÓN DE MERMAID -->
+<script type="module">
+
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+    mermaid.initialize({
+
+        startOnLoad: false,
+
+        theme: 'dark',
+
+        securityLevel: 'loose',
+
+        fontFamily: 'system-ui, sans-serif',
+
+        sequence: {
+
+            diagramMarginX: 50,
+            diagramMarginY: 30,
+
+            actorMargin: 100,
+
+            width: 200,
+            height: 65,
+
+            boxMargin: 10,
+            boxTextMargin: 5,
+
+            noteMargin: 25,
+            messageMargin: 50,
+
+            messageFontSize: 16,
+            noteFontSize: 15,
+            actorFontSize: 16,
+
+            wrap: true,
+
+            messageWidth: 250
+
+        },
+
+        themeVariables: {
+
+            fontFamily: 'system-ui, sans-serif',
+            fontSize: '16px',
+
+            primaryColor: '#21262d',
+            primaryTextColor: '#f0f6fc',
+            primaryBorderColor: '#8b949e',
+
+            lineColor: '#c9d1d9',
+
+            secondaryColor: '#161b22',
+            tertiaryColor: '#0d1117'
+
+        }
+
+    });
+
+    // Control de renderización
+    async function renderDiagram(panelId) {
+
+        const panel = document.getElementById(panelId);
+
+        const diagram = panel.querySelector('.mermaid');
+
+        if (diagram.dataset.rendered === 'true') {
+            return;
+        }
+
+        await mermaid.run({
+            nodes: [diagram]
+        });
+
+        diagram.dataset.rendered = 'true';
+
+    }
+
+    // Navegación entre pestañas
+    window.showTab = async function(tab, btn) {
+
+        document.querySelectorAll('.tab-btn').forEach((button) => {
+            button.classList.remove('active');
+        });
+
+        btn.classList.add('active');
+
+        const panelWC = document.getElementById('panel-wc');
+        const panelGW = document.getElementById('panel-gw');
+
+        panelWC.classList.toggle('hidden', tab !== 'wc');
+        panelGW.classList.toggle('hidden', tab !== 'gw');
+
+        const panelId = tab === 'wc' ? 'panel-wc' : 'panel-gw';
+
+        // Esperar a que el navegador actualice la visibilidad
+        await new Promise(resolve => requestAnimationFrame(resolve));
+
+        // Renderizar el diagrama cuando esté visible
+        await renderDiagram(panelId);
+
+    };
+
+    // Renderizar el primer diagrama al cargar la página
+    document.addEventListener('DOMContentLoaded', async () => {
+
+        await renderDiagram('panel-wc');
+
+    });
+
+</script>
+
+</body>
+</html>
